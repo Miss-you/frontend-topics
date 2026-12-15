@@ -112,3 +112,27 @@ const top = await locator.evaluate((node) => {
 ## 17. 后退时为什么页头会恢复成旧主题？
 
 页面可能从浏览器缓存恢复，初次加载脚本不会重新执行。恢复时读取最新外观偏好，并检查单次点击仍只切换一次；不要重复安装处理器。不同页面对输入是否保留可以有不同约定。见 [共享导航与主题](shared-navigation.md)。
+
+## 18. 为什么卡片头部放一个状态标签，会把左侧标题挤成竖排单字？
+
+**原因：** 两个常见叠加错误——右侧状态标签来自外部数据或长摘要，却设置了 `white-space: nowrap` 且未限制最大宽度；同时左侧标题容器缺少 `min-width: 0; flex: 1`。如果左侧还把中英文昵称与 `@handle` 拼成单字符串（如 `昵称@id`），在被挤压时会从 `@id` 中间碎裂断字。
+
+**建议与检验：** 头部右侧只放定宽短元信息（如条数胶囊，`flex-shrink: 0`），变长语义标签独立成行并允许自然折行（`max-width: 100%; white-space: normal; overflow-wrap: break-word`）；复合标识符在 `@` 边界拆为独立 DOM 节点（昵称 + 次级 `@handle`）。检验时用真实最长文本压测，断言 `card.scrollWidth <= card.clientWidth` 且左侧标题容器宽度未被压缩到异常阈值。关联 [交互验收](verification.md)。
+
+## 19. 表格在手机端改成卡片后，为什么整页仍被撑宽，或首格出现白底贴片？
+
+**原因：** 共享样式表若使用裸元素选择器定义 `table { white-space: nowrap }` 或 `th:first-child, td:first-child { position: sticky; background: var(--surface); border-right: ... }`，会无差别污染所有后加的语义表格。即使移动端把 `tr` 改成了灰底卡片，`td` 仍可能继承 `nowrap` 撑宽整页，或首格保留 `sticky` 白底与多余右竖线。
+
+**解决与检验：** 共享明细表样式优先绑定显式作用域类（如 `.table-wrap table`）；卡片化表格在移动端显式重置 `td` 与 `td:first-child` 的 `white-space: normal`、`position: static`、`background: transparent`、`border-right: 0`。检验不能只看截图，应同时用 `getComputedStyle` 断言首格 `position`、背景色与边框。关联 [交互验收](verification.md)。
+
+## 20. 手机端点击下拉框或输入框时，为什么页面会意外自动放大？
+
+**原因：** iOS Safari 在聚焦 `font-size < 16px` 的可输入/可选择表单控件（`input`、`select`、`textarea`）时会自动放大视口；即使全局移动端规则设置了 `16px`，页面级或弹窗级选择器（如 `.controls select`、弹窗 `textarea`）也容易在后声明处无意覆盖回 `13px–14px`。
+
+**建议与检验：** 在手机断点下确保所有文本/日期/下拉/多行表单控件的计算字号 `>= 16px`（滑块 `range`、复选框等除外），并在 E2E 中直接扫描 `getComputedStyle(el).fontSize`，防止后续样式迭代回退。关联 [交互验收](verification.md)。
+
+## 21. 桌面端侧边日期栏在手机端直接纵向堆叠，为什么会让首屏信息密度崩塌？
+
+**原因：** 桌面端 `sticky` 左侧日期列表高度往往在 `400px–600px`；窄屏直接切为 `display: block` 堆在正文上方，加上长摘要字段后，会把标题、核心结论和主操作区全部挤出手机第一屏。
+
+**建议与检验：** 窄屏下将日期列表转为单行横向滚动胶囊条（`overflow-x: auto`，且容器加 `max-width: 100%; min-width: 0` 防撑破父级），选中当前项时温和滚入视野（`scrollIntoView({ inline: 'center', block: 'nearest' })`）；对非核心超长副标题提供默认 2–3 行折叠与展开按钮。检验时在 `390×844` 视口测量核心内容起始纵坐标并断言零横向溢出。关联 [独立滚动](independent-scrolling.md) 和 [交互验收](verification.md)。
